@@ -13,7 +13,8 @@ This repository holds the tools that go with the **When Building Is Free** newsl
 | No. | Article | What it covers | Tools here |
 |---|---|---|---|
 | 1 | **Stop measuring PR velocity: The Needle Ladder** | Why PR velocity, time to merge and tokens burned are Goodhart traps; the Needle Ladder; every feature as a pre-registered bet with an expiry date | [`feature-charter`](plugins/feature-charter) skill, validator, CI gate, [examples](examples) |
-| 2 | Strategy before triage *(coming next)* | When every request is affordable, strategy is the only filter left: six failure modes (the loudest voice, the hostage customer, the rearview mirror, the HiPPO, the parity reflex, the zombie commitment), feedback as evidence, horizons by evidence rather than time, and a bet board for leaders | [`feedback-triage`](plugins/feedback-triage) skill, strategy template, bet board, [example](examples/05-strategy-and-triage) |
+| 2 | **Building is free. Complexity isn't.** Strategy before triage | When every request is affordable, the cost that matters is the complexity every feature leaves behind, and strategy is the only filter left: five ways the roadmap gets taken (the loudest voice, the hostage customer, the rearview mirror, the HiPPO, the parity reflex), feedback as evidence, and horizons by evidence rather than time | [`feedback-triage`](plugins/feedback-triage) skill, strategy template, [example](examples/05-strategy-and-triage) |
+| 3 | Keeping leaders aligned on the bets you stop *(coming next)* | Leaders want an arc for every investment. A bet's arc runs from bet to evidence to decision, so a kill on its review date is the plan working. The zombie commitment, and a one-page bet board for leaders | The bet board, already in [`feedback-triage`](plugins/feedback-triage) |
 
 Article links are in [articles/](articles).
 
@@ -75,7 +76,7 @@ Ranked by votes, a backlog puts the loudest request, the biggest customer's cont
 1. Sorts issues and feedback into the strategy's product areas.
 2. Merges duplicates and counts distinct accounts in the target segment, not votes.
 3. Applies past rulings, so a settled request gets a reply that links the decision and says what would reopen it.
-4. Flags six failure modes, each a case of something other than evidence deciding the roadmap.
+4. Flags six failure modes, each a case of something other than evidence deciding the roadmap: the five from No. 2, plus the zombie commitment, a feature still on the plan after the reasons for it are gone.
 5. Shortlists opportunities by the evidence that a result fails, and writes an opportunity brief for each.
 6. Places each on a horizon: tune (H1, proven), bet (H2) or probe (H3). Bets go to `feature-charter`.
 
