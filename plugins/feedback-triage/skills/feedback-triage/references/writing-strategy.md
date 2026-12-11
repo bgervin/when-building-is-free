@@ -22,6 +22,8 @@ Never invent strategy. Draft it from what the team already has: strategy decks, 
 
 For each policy, take five real open issues and ask: does this policy say yes, no, or nothing? A policy that says nothing to all five is decoration. Rewrite it or drop it.
 
+Record the verdicts in a `policy-test` block (`templates/policy-test.md`) and run `scripts/triage.py policy-test`. Besides decoration, it finds two other problems. A request that no policy decides is a gap in the strategy. A request where one policy says yes and another says no means the strategy hasn't said which policy wins. The [Tradebook example](../../../../../examples/05-strategy-and-triage/policy-test.md) shows all three.
+
 ## Parity policies
 
 If two products serve different audiences and are pushed toward feature parity, write a policy that names the short list of capabilities that must match, and why: shared data, a shared admin, a contractual promise. Everything else needs evidence from that product's own audience. The `parity_reflex` flag points at this policy.

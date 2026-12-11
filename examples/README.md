@@ -10,7 +10,7 @@ The products are fictional. Facts in the "after" versions (baselines, traffic, f
 | [02-prd-suggested-replies](02-prd-suggested-replies) | PRD | An AI feature, where the obvious target ("suggestions accepted") rewards the wrong behaviour. |
 | [03-user-story-invoice-export](03-user-story-invoice-export) | User story | An insurance feature: valuable when needed, so low usage is fine. |
 | [04-spec-kit-onboarding-checklist](04-spec-kit-onboarding-checklist) | Spec Kit `spec.md` | A spec built for agents, with measurable success criteria that still measure the wrong thing. |
-| [05-strategy-and-triage](05-strategy-and-triage) | A backlog review, `strategy.md` and a bet board | The same backlog ranked by votes, then triaged against a strategy (the `feedback-triage` skill). |
+| [05-strategy-and-triage](05-strategy-and-triage) | A backlog review, `strategy.md`, a policy test and a bet board | The same backlog ranked by votes, then triaged against a strategy (the `feedback-triage` skill). The policy test checks the strategy itself first. |
 
 ## 01: GitHub issue, payment reminders
 
@@ -69,6 +69,8 @@ The products are fictional. Facts in the "after" versions (baselines, traffic, f
 - Four opportunity briefs. Two are already charters (FC-007 in example 01 and FC-014 in example 04), one is a probe, and one is the next bet.
 
 **`strategy.md`** is the strategy the triage ran against: a diagnosis, one target and one non-target segment, five policies that each decide a real issue, five areas, a horizon mix and six rulings.
+
+**`policy-test.md`** runs the test from No. 2 on that strategy before the triage: six open requests, and whether each of the five policies says yes, no or nothing. `policy-test-result.md` is the output. P-03 decides none of the six, job photos on invoices fall between policies, and cash cycle first and the person in the truck disagree about deposits. All three are questions for the owner, not errors.
 
 **`bet-board.md`** is generated from the strategy, the briefs and the charters in examples 01 and 04. It shows bets running at a third of active work against a plan of half, which is why the next bet (OPP-004) has room.
 
