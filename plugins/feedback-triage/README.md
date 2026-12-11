@@ -13,6 +13,8 @@ When building is nearly free, cost no longer says no for you. This skill makes t
 5. **Shortlists opportunities**, ranked by the evidence that users fail at a result (telemetry first), then by accounts in the target segment.
 6. **Places each on a horizon** by evidence: tune (H1, proven), bet (H2), probe (H3, a cheap test).
 
+It also runs **the policy test**: five or more real open requests, and whether each policy says yes, no or nothing to each. It reports policies that decide nothing, requests no policy decides, and requests where two policies disagree.
+
 Everything is a recommendation. Nothing is closed, labelled or chartered until the owner approves.
 
 ## What's inside
@@ -23,8 +25,9 @@ Everything is a recommendation. Nothing is closed, labelled or chartered until t
 | `skills/feedback-triage/templates/strategy.md` | The strategy file: diagnosis, segments, policies, areas, horizon mix, rulings |
 | `skills/feedback-triage/templates/triage-report.md` | The report the owner approves |
 | `skills/feedback-triage/templates/opportunity-brief.md` | The bridge from triage to a charter |
+| `skills/feedback-triage/templates/policy-test.md` | The policy test: real requests and each policy's verdict |
 | `skills/feedback-triage/references/` | The triage protocol, the six failure modes, writing a strategy that decides things, the bet board |
-| `skills/feedback-triage/scripts/triage.py` | Validator for strategies and briefs, horizon mix check, bet board generator |
+| `skills/feedback-triage/scripts/triage.py` | Validator for strategies and briefs, horizon mix check, bet board generator, policy test |
 
 ## Install
 
@@ -49,11 +52,13 @@ Install `feature-charter` too; the two skills hand work to each other.
 - "Triage the open issues labelled feedback against our strategy."
 - "Our largest customer wants a QuickBooks Desktop sync. Triage it."
 - "Make the bet board for Thursday's leadership review."
+- "Run the policy test on our strategy with five open issues."
 
 ```bash
 pip install pyyaml
 python .github/skills/feedback-triage/scripts/triage.py validate strategy.md triage/ docs/specs/
 python .github/skills/feedback-triage/scripts/triage.py board strategy.md triage/ docs/specs/ --out bet-board.md
+python .github/skills/feedback-triage/scripts/triage.py policy-test strategy.md policy-test.md
 ```
 
 See the [worked example](../../examples/05-strategy-and-triage) for the same backlog ranked by votes and then triaged against a strategy.

@@ -13,7 +13,8 @@ This repository holds the tools that go with the **When Building Is Free** newsl
 | No. | Article | What it covers | Tools here |
 |---|---|---|---|
 | 1 | **Stop measuring PR velocity: The Needle Ladder** | Why PR velocity, time to merge and tokens burned are Goodhart traps; the Needle Ladder; every feature as a pre-registered bet with an expiry date | [`feature-charter`](plugins/feature-charter) skill, validator, CI gate, [examples](examples) |
-| 2 | Strategy before triage *(coming next)* | When every request is affordable, strategy is the only filter left: six failure modes (the loudest voice, the hostage customer, the rearview mirror, the HiPPO, the parity reflex, the zombie commitment), feedback as evidence, horizons by evidence rather than time, and a bet board for leaders | [`feedback-triage`](plugins/feedback-triage) skill, strategy template, bet board, [example](examples/05-strategy-and-triage) |
+| 2 | **Building is free. Complexity isn't.** Strategy before triage | When every request is affordable, the cost that matters is the complexity every feature leaves behind, and strategy is the only filter left: five ways the roadmap gets taken (the loudest voice, the hostage customer, the rearview mirror, the HiPPO, the parity reflex), feedback as evidence, and horizons by evidence rather than time | [`feedback-triage`](plugins/feedback-triage) skill, strategy template, the [policy test](examples/05-strategy-and-triage/policy-test.md), [example](examples/05-strategy-and-triage) |
+| 3 | Keeping leaders aligned on the bets you stop *(coming next)* | Leaders want an arc for every investment. A bet's arc runs from bet to evidence to decision, so a kill on its review date is the plan working. The zombie commitment, and a one-page bet board for leaders | The bet board, already in [`feedback-triage`](plugins/feedback-triage) |
 
 Article links are in [articles/](articles).
 
@@ -75,11 +76,13 @@ Ranked by votes, a backlog puts the loudest request, the biggest customer's cont
 1. Sorts issues and feedback into the strategy's product areas.
 2. Merges duplicates and counts distinct accounts in the target segment, not votes.
 3. Applies past rulings, so a settled request gets a reply that links the decision and says what would reopen it.
-4. Flags six failure modes, each a case of something other than evidence deciding the roadmap.
+4. Flags six failure modes, each a case of something other than evidence deciding the roadmap: the five from No. 2, plus the zombie commitment, a feature still on the plan after the reasons for it are gone.
 5. Shortlists opportunities by the evidence that a result fails, and writes an opportunity brief for each.
 6. Places each on a horizon: tune (H1, proven), bet (H2) or probe (H3). Bets go to `feature-charter`.
 
 It also writes the [strategy file](plugins/feedback-triage/skills/feedback-triage/templates/strategy.md) (diagnosis, segments, policies that can decide a real request, areas, horizon mix, rulings) and generates a one-page [bet board](examples/05-strategy-and-triage/bet-board.md) for leaders: betting, probing, tuning, decided, not betting, and off plan. A kill on its review date shows up as the plan working.
+
+Before any of that, it runs the test from No. 2 on the strategy itself: take five or more real open requests and ask whether each policy says yes, no or nothing. It reports policies that decide nothing, requests no policy decides, and requests where two policies disagree. See the [Tradebook policy test](examples/05-strategy-and-triage/policy-test.md) and [its result](examples/05-strategy-and-triage/policy-test-result.md).
 
 See the [worked example](examples/05-strategy-and-triage): a Q3 backlog ranked by votes, then the same document triaged against the strategy.
 
@@ -139,6 +142,7 @@ Ask your agent in plain language:
 - "Triage the open issues labelled feedback against our strategy."
 - "Our largest customer wants a two-way QuickBooks Desktop sync. Triage it."
 - "Make the bet board for Thursday's leadership review."
+- "Run the policy test on our strategy with five open issues."
 
 The validator runs anywhere with Python 3.9+ and PyYAML. The paths below assume you copied the skill into `.github/skills/`. With a plugin install, ask your agent to run it; the skill tells it where the script is.
 
@@ -150,6 +154,7 @@ python .github/skills/feature-charter/scripts/charter.py require FC-007 docs/   
 python .github/skills/feature-charter/scripts/charter.py require docs/ --text "$PR_BODY"  # every charter a PR mentions
 python .github/skills/feedback-triage/scripts/triage.py validate strategy.md triage/ docs/  # strategy, briefs, links
 python .github/skills/feedback-triage/scripts/triage.py board strategy.md triage/ docs/ --out bet-board.md
+python .github/skills/feedback-triage/scripts/triage.py policy-test strategy.md policy-test.md   # five real requests, each policy's verdict
 ```
 
 ## Before and after

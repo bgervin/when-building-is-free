@@ -6,6 +6,7 @@ Three kinds of fenced YAML blocks live in the Markdown your team already keeps:
   ```product-strategy    the diagnosis, target segments, policies, areas, horizon mix and rulings
   ```opportunity-brief   one triaged opportunity: who struggles, at which rung, how many, which policy
   ```feature-charter     the bet (from the feature-charter skill); its optional `strategy` block links here
+  ```policy-test         five or more real requests, and whether each policy says yes, no or nothing to each
 
 Commands:
   validate PATH [PATH ...] [--json] [--strict] [--today YYYY-MM-DD] [--config FILE]
@@ -14,8 +15,11 @@ Commands:
       compare active charters by horizon with the strategy's horizon mix
   board PATH [PATH ...] [--since YYYY-MM-DD] [--today] [--config] [--out FILE]
       write a one-page bet board in Markdown: betting, probing, tuning, decided, not betting, off plan
+  policy-test PATH [PATH ...] [--out FILE]
+      grade a strategy's policies against real requests: which policies decide nothing, which requests
+      no policy decides, and where two policies disagree
 
-Blocks with placeholder ids (ST-000, OPP-000, FC-000) are skipped.
+Blocks with placeholder ids (ST-000, OPP-000, FC-000, PT-000) are skipped.
 Exit codes: 0 ok, 1 problems found, 2 usage error. Needs PyYAML (pip install pyyaml).
 Settings can be overridden in .feedback-triage.yml at the repository root, or with --config.
 """
@@ -36,9 +40,9 @@ DEFAULTS = {
     "board_window_days": 90,           # "decided this quarter" looks back this far unless --since is given
     "sunset_stuck_days": 30,           # a feature sunset longer than this without removal is off plan
 }
-PLACEHOLDERS = {"ST-000", "OPP-000", "FC-000"}
-KINDS = ("product-strategy", "opportunity-brief", "feature-charter")
-FENCE = re.compile(r"^(?P<indent>[ \t]*)(?P<fence>`{3,}|~{3,})[ \t]*(?P<kind>product-strategy|opportunity-brief|feature-charter)[ \t]*$",
+PLACEHOLDERS = {"ST-000", "OPP-000", "FC-000", "PT-000"}
+KINDS = ("product-strategy", "opportunity-brief", "feature-charter", "policy-test")
+FENCE = re.compile(r"^(?P<indent>[ \t]*)(?P<fence>`{3,}|~{3,})[ \t]*(?P<kind>product-strategy|opportunity-brief|feature-charter|policy-test)[ \t]*$",
                    re.MULTILINE)
 
 RUNGS = ["shipped", "discovered", "adopted", "retained", "task_success", "user_outcome", "business_outcome"]
@@ -54,7 +58,9 @@ GOAL_WORDS = re.compile(
     r"(increase|grow|improve|reach|achieve|double|triple|hit|maximi[sz]e|boost|win)\b", re.IGNORECASE)
 TARGET_NUMBER = re.compile(r"\d+(\.\d+)?\s*%|\$\s?\d")
 STATUS_ORDER = ["proposed", "approved", "building", "live", "under_review", "iterating", "kept", "sunset", "removed"]
-IDS = {"strategy": r"ST-[\w.-]+", "policy": r"P-\d+", "ruling": r"R-\d+", "brief": r"OPP-\d+"}
+IDS = {"strategy": r"ST-[\w.-]+", "policy": r"P-\d+", "ruling": r"R-\d+", "brief": r"OPP-\d+", "test": r"PT-\d+"}
+VERDICTS = ("yes", "no", "nothing")
+MIN_TEST_REQUESTS = 5
 
 
 # --------------------------------------------------------------------- loading
@@ -592,6 +598,144 @@ def validate_charter_link(b: Block, ix: Index) -> Report | None:
     return r
 
 
+def verdict_word(v):
+    """YAML reads unquoted yes and no as booleans; accept them as the verdicts 'yes' and 'no'."""
+    if v is True:
+        return "yes"
+    if v is False:
+        return "no"
+    w = word(v)
+    return w.lower() if w else None
+
+
+def test_strategy(b: Block, ix: Index):
+    """The strategy a policy test names, looked up among approved and draft strategies."""
+    sid = word(b.data.get("strategy")) if isinstance(b.data, dict) else None
+    return next((s for s in ix.strategies if s.id == sid), None)
+
+
+def strategy_policies(strategy: Block) -> list[dict]:
+    return [p for p in items(strategy.data.get("policies")) if isinstance(p, dict) and word(p.get("id"))]
+
+
+def validate_policy_test(b: Block, ix: Index) -> Report:
+    r = Report(b)
+    d = b.data
+    if not isinstance(d, dict):
+        r.error("block", "must be a YAML mapping")
+        return r
+    if "__error__" in d:
+        r.error("block", d["__error__"])
+        return r
+    check_id(r, "id", d.get("id"), IDS["test"], "PT-001")
+    sid = check_id(r, "strategy", d.get("strategy"), IDS["strategy"], "ST-2026H2")
+    strategy = test_strategy(b, ix)
+    if sid and strategy is None:
+        r.error("strategy", f"{sid} is not an approved or draft product-strategy in the scanned paths")
+    if not blank(d.get("date")) and to_date(d.get("date")) is None:
+        r.error("date", "must be YYYY-MM-DD")
+    reqs = d.get("requests")
+    if not isinstance(reqs, list) or not reqs:
+        r.error("requests", f"list at least {MIN_TEST_REQUESTS} real open requests, each with its verdicts")
+        return r
+    if len(reqs) < MIN_TEST_REQUESTS:
+        r.warn("requests", f"only {len(reqs)}; test with at least {MIN_TEST_REQUESTS} real open requests")
+    policy_ids = [word(p["id"]) for p in strategy_policies(strategy)] if strategy else []
+    for i, q in enumerate(reqs):
+        w = f"requests[{i}]"
+        if not isinstance(q, dict):
+            r.error(w, "must be a mapping with request and verdicts")
+            continue
+        if blank(q.get("request")):
+            r.error(f"{w}.request", "say what was asked for, in a line")
+        verdicts = q.get("verdicts")
+        if not isinstance(verdicts, dict) or not verdicts:
+            r.error(f"{w}.verdicts", "give each policy's verdict: yes, no or nothing")
+            continue
+        for key, value in verdicts.items():
+            pid = word(key)
+            if policy_ids and pid not in policy_ids:
+                r.error(f"{w}.verdicts", f"{one_line(key, 20)} is not a policy in {sid}")
+            if verdict_word(value) not in VERDICTS:
+                r.error(f"{w}.verdicts.{one_line(key, 20)}", "must be yes, no or nothing")
+        missing = [pid for pid in policy_ids if pid not in {word(k) for k in verdicts}]
+        if missing:
+            r.error(f"{w}.verdicts", f"no verdict from {', '.join(missing)}; write nothing when a policy doesn't decide it")
+    return r
+
+
+def grade_policy_test(b: Block, strategy: Block) -> dict:
+    """Counts per policy, and the three findings: policies that decide nothing, requests that no
+    policy decides, and requests where one policy says yes and another says no."""
+    policies = strategy_policies(strategy)
+    rows = []
+    for q in items(b.data.get("requests")):
+        if not isinstance(q, dict):
+            continue
+        verdicts = {word(k): verdict_word(v) for k, v in (q.get("verdicts") or {}).items()}
+        rows.append({"ref": word(q.get("ref")) or "", "request": one_line(q.get("request"), 70),
+                     "verdicts": {word(p["id"]): verdicts.get(word(p["id"])) or "nothing" for p in policies}})
+    counts = {}
+    for p in policies:
+        pid = word(p["id"])
+        counts[pid] = {v: sum(1 for row in rows if row["verdicts"][pid] == v) for v in VERDICTS}
+    idle = [p for p in policies if counts[word(p["id"])]["nothing"] == len(rows)]
+    gaps = [row for row in rows if all(v == "nothing" for v in row["verdicts"].values())]
+    conflicts = [row for row in rows if {"yes", "no"} <= set(row["verdicts"].values())]
+    return {"policies": policies, "rows": rows, "counts": counts, "idle": idle, "gaps": gaps, "conflicts": conflicts}
+
+
+def policy_test_report(b: Block, strategy: Block) -> str:
+    g = grade_policy_test(b, strategy)
+    d = b.data
+    pids = [word(p["id"]) for p in g["policies"]]
+    n = len(g["rows"])
+    when = to_date(d.get("date"))
+    out = [f"# Policy test {b.id}: {one_line(strategy.data.get('name') or strategy.id, 60)}", ""]
+    out.append(f"**Strategy:** {strategy.id}. **Requests tested:** {n}"
+               + (f". **Date:** {when.isoformat()}" if when else "") + ".")
+    out.append("")
+    if not g["idle"] and not g["gaps"] and not g["conflicts"]:
+        out.append("**Every policy decided at least one request, and every request was decided by a policy.**")
+    else:
+        parts = []
+        if g["idle"]:
+            parts.append(f"{len(g['idle'])} of {len(pids)} {'policies' if len(pids) != 1 else 'policy'} "
+                         f"{'says' if len(g['idle']) == 1 else 'say'} nothing to any request")
+        if g["gaps"]:
+            parts.append(f"{len(g['gaps'])} of {n} {'requests' if n != 1 else 'request'} that no policy decides")
+        if g["conflicts"]:
+            parts.append(f"{len(g['conflicts'])} {'requests' if len(g['conflicts']) != 1 else 'request'} "
+                         f"where two policies disagree")
+        out.append(f"**Findings:** {'; '.join(parts)}.")
+    out += ["", "| Request | " + " | ".join(pids) + " |", "|---|" + "---|" * len(pids)]
+    for row in g["rows"]:
+        label = f"{row['ref']} {row['request']}".strip()
+        out.append(f"| {label} | " + " | ".join(row["verdicts"][pid] for pid in pids) + " |")
+    out.append("| **Decided** | " + " | ".join(
+        f"{g['counts'][pid]['yes'] + g['counts'][pid]['no']} of {n}" for pid in pids) + " |")
+    if g["idle"]:
+        out += ["", "## Policies that decided nothing", ""]
+        for p in g["idle"]:
+            ex = one_line(p.get("decides"), 90).rstrip(".")
+            out.append(f"- **{word(p['id'])}:** {one_line(p.get('statement'), 300)} "
+                       + (f"Its own example is \"{ex}\". If no open request looks like that, it may be decoration: "
+                          "rewrite it so it decides real requests, or drop it." if ex else
+                          "It has no decides example either. Rewrite it so it decides real requests, or drop it."))
+    if g["gaps"]:
+        out += ["", "## Requests no policy decides", "",
+                "Each is a policy gap. Ask the owner for the missing policy, or rule on it with `policy: none`.", ""]
+        out += [f"- {row['ref']} {row['request']}".rstrip() for row in g["gaps"]]
+    if g["conflicts"]:
+        out += ["", "## Requests where policies disagree", "",
+                "Say which policy wins, in the order of the policies or in the policy itself.", ""]
+        for row in g["conflicts"]:
+            yes = [pid for pid in pids if row["verdicts"][pid] == "yes"]
+            no = [pid for pid in pids if row["verdicts"][pid] == "no"]
+            out.append(f"- {row['ref']} {row['request']}: yes from {', '.join(yes)}, no from {', '.join(no)}".strip())
+    return "\n".join(out) + "\n"
+
+
 def validate_all(blocks: list[Block], cfg: dict, today: date) -> list[Report]:
     ix = Index(blocks)
     reports = []
@@ -604,7 +748,12 @@ def validate_all(blocks: list[Block], cfg: dict, today: date) -> list[Report]:
             if rep:
                 reports.append(rep)
             continue
-        rep = validate_strategy(b, cfg, today) if b.kind == "product-strategy" else validate_brief(b, ix, cfg)
+        if b.kind == "policy-test":
+            rep = validate_policy_test(b, ix)
+        elif b.kind == "product-strategy":
+            rep = validate_strategy(b, cfg, today)
+        else:
+            rep = validate_brief(b, ix, cfg)
         key = (b.kind, b.id)
         if b.id != "?" and key in seen:
             rep.error("id", f"duplicate id, also used at {seen[key]}")
@@ -853,7 +1002,10 @@ def main(argv=None) -> int:
     bo.add_argument("paths", nargs="+")
     bo.add_argument("--since", help="count decisions from this date (default: board_window_days ago)")
     bo.add_argument("--out", help="write to this file instead of printing")
-    for p in (v, m, bo):
+    pt = sub.add_parser("policy-test", help="grade the strategy's policies against real requests")
+    pt.add_argument("paths", nargs="+")
+    pt.add_argument("--out", help="write to this file instead of printing")
+    for p in (v, m, bo, pt):
         p.add_argument("--today")
         p.add_argument("--config")
     a = ap.parse_args(argv)
@@ -881,6 +1033,34 @@ def main(argv=None) -> int:
         return 0 if all(r.ok(a.strict) for r in reports) else 1
 
     ix = Index(blocks)
+    if a.cmd == "policy-test":
+        tests = [b for b in blocks if b.kind == "policy-test"]
+        if not tests:
+            print("No policy-test blocks found. Start from templates/policy-test.md.")
+            return 1
+        texts, status = [], 0
+        for b in tests:
+            rep = validate_policy_test(b, ix)
+            if rep.errors:
+                print(f"FAIL  policy-test {b.id} {b.where}")
+                for f, msg in rep.errors:
+                    print(f"  ERROR {f}: {msg}")
+                status = 1
+                continue
+            for f, msg in rep.warnings:
+                print(f"WARN  {b.id} {f}: {msg}", file=sys.stderr)
+            strategy = test_strategy(b, ix)
+            texts.append(policy_test_report(b, strategy))
+            if grade_policy_test(b, strategy)["idle"]:
+                status = 1
+        text = "\n".join(texts)
+        if a.out and text:
+            Path(a.out).write_text(text, encoding="utf-8")
+            print(f"Wrote {a.out}")
+        else:
+            print(text, end="")
+        return status
+
     if a.cmd == "mix":
         rows, notes = mix_rows(ix, cfg)
         for row in rows:

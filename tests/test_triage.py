@@ -328,3 +328,65 @@ def test_kept_charter_without_next_review_has_no_due_date():
 def test_board_reports_invalid_sources():
     text = triage.board(triage.Index(blocks(STRATEGY)), CFG, TODAY, date(2026, 7, 24), invalid=["OPP-005"])
     assert "1 block fails validation (OPP-005)" in text
+
+
+# ------------------------------------------------------------------ policy test
+
+STRATEGY_2P = with_(STRATEGY, policies=[{"id": "P-01", "statement": "Cash cycle first.", "decides": "Yes to reminders"},
+                                        {"id": "P-02", "statement": "Truck first.", "decides": "No to office reports."}])
+
+
+def ptest(requests, **extra):
+    data = {"id": "PT-001", "strategy": "ST-2026H2", "date": "2026-10-14", "requests": requests}
+    data.update(extra)
+    return triage.Block("policy-test", data, "t.md", 1)
+
+
+def req(ref, p1, p2):
+    return {"ref": ref, "request": f"Request {ref}", "verdicts": {"P-01": p1, "P-02": p2}}
+
+
+FIVE = [req("#1", True, "nothing"), req("#2", False, "nothing"), req("#3", "nothing", "nothing"),
+        req("#4", True, False), req("#5", "yes", "nothing")]
+
+
+def test_policy_test_grades_idle_gaps_and_conflicts():
+    s = triage.Block("product-strategy", STRATEGY_2P, "s.md", 1)
+    g = triage.grade_policy_test(ptest(FIVE), s)
+    assert [triage.word(p["id"]) for p in g["idle"]] == []
+    assert [r["ref"] for r in g["gaps"]] == ["#3"]
+    assert [r["ref"] for r in g["conflicts"]] == ["#4"]
+    assert g["counts"]["P-01"] == {"yes": 3, "no": 1, "nothing": 1}
+
+
+def test_policy_test_flags_a_policy_that_decides_nothing():
+    reqs = [req(f"#{i}", True, "nothing") for i in range(5)]
+    s = triage.Block("product-strategy", STRATEGY_2P, "s.md", 1)
+    g = triage.grade_policy_test(ptest(reqs), s)
+    assert [triage.word(p["id"]) for p in g["idle"]] == ["P-02"]
+    text = triage.policy_test_report(ptest(reqs), s)
+    assert "1 of 2 policies says nothing" in text and "Its own example is \"No to office reports\"" in text
+
+
+def test_policy_test_validation():
+    s = triage.Block("product-strategy", STRATEGY_2P, "s.md", 1)
+    ix = triage.Index([s])
+    ok = triage.validate_policy_test(ptest(FIVE), ix)
+    assert not ok.errors and not ok.warnings
+    few = triage.validate_policy_test(ptest(FIVE[:3]), ix)
+    assert "requests" in {f for f, _ in few.warnings}
+    missing = triage.validate_policy_test(ptest([{"ref": "#1", "request": "x", "verdicts": {"P-01": True}}] * 5), ix)
+    assert any("no verdict from P-02" in m for _, m in missing.errors)
+    bad = triage.validate_policy_test(ptest([{"ref": "#1", "request": "x", "verdicts": {"P-01": "maybe", "P-09": True, "P-02": "no"}}] * 5), ix)
+    msgs = " ".join(m for _, m in bad.errors)
+    assert "must be yes, no or nothing" in msgs and "P-09 is not a policy" in msgs
+    unknown = triage.validate_policy_test(ptest(FIVE, strategy="ST-OTHER"), ix)
+    assert "strategy" in {f for f, _ in unknown.errors}
+
+
+def test_policy_test_example_runs(tmp_path, capsys):
+    ex = EX / "05-strategy-and-triage"
+    out = tmp_path / "result.md"
+    code = triage.main(["policy-test", str(ex / "strategy.md"), str(ex / "policy-test.md"), "--out", str(out)])
+    assert code == 1  # the example's P-03 decides nothing, on purpose
+    assert out.read_text(encoding="utf-8") == (ex / "policy-test-result.md").read_text(encoding="utf-8")
